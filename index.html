@@ -52,6 +52,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .btn.real:disabled{opacity:.5;cursor:not-allowed}
 .btn.imp:hover{background:#176a3a}
 .btn.danger{color:var(--bad);border-color:var(--bad);background:transparent}
+.btn.danger.solid{background:#c0392b;color:#fff;border-color:#c0392b}
+.mbox.confirm{width:min(520px,100%)}
+.delbox{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);font-size:13px;color:var(--text-2)}
+.delbox b{color:var(--text)}
 .btn.sm{padding:5px 9px;font-size:12.5px}
 .btn.ghost{background:transparent}
 .btn.block{width:100%;margin-top:10px;white-space:normal;text-align:center}
@@ -105,6 +109,8 @@ tr.ln:hover td{background:var(--accent-soft)}
 td.acts{white-space:nowrap}
 .ib{border:0;background:transparent;cursor:pointer;font-size:14px;padding:3px 6px;border-radius:6px;color:var(--text-2)}
 .ib:hover{background:var(--line-2);color:var(--text)}
+.ib.delb{color:var(--bad);font-size:12px;font-weight:600;white-space:nowrap}
+.ib.delb:hover{background:#fdecea;color:var(--bad)}
 tr.ref td{color:var(--text-3);font-size:12px;background:var(--surface-2)}
 tr.ref td:first-child{background:var(--surface-2)}
 tr.foot td{position:sticky;bottom:0;background:var(--accent-soft);font-weight:700;border-top:1px solid var(--line);z-index:1}
@@ -351,7 +357,10 @@ let LS=null;try{localStorage.setItem('__pfa','1');localStorage.removeItem('__pfa
 const blank=()=>({app:'pfa2027',version:1,lines:[],meta:{resp:'',saved:null}});
 function load(){try{const s=LS&&LS.getItem(KEY);if(s){const o=JSON.parse(s);if(o&&Array.isArray(o.lines)){o.meta=o.meta||{};return o;}}}catch(e){}return blank();}
 try{LS&&['pfa2027_v1','pfa2027_v1_ui'].forEach(k=>LS.removeItem(k));}catch(e){}
+/* proteção dos dados entre versões: a chave de armazenamento nunca muda; a cada versão nova, guarda uma cópia antes de tudo */
+const APP_VER='2026-12-02.3';
 let DB=load();
+try{if(LS){const pv=LS.getItem(KEY+'_ver');if(pv!==APP_VER){const cur=LS.getItem(KEY);if(cur&&JSON.parse(cur).lines.length)LS.setItem(KEY+'_seg_'+(pv||'antiga'),cur);LS.setItem(KEY+'_ver',APP_VER);}}}catch(e){}
 /* ---------- salvamento: localStorage + IndexedDB + arquivo de backup (opcional) ---------- */
 const IDBN='pfa2027_db';let IDB=null,FH=null,fileOK=false,lastErr=null,saveT=null;
 function idbOpen(){return new Promise(res=>{try{const r=indexedDB.open(IDBN,1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);}catch(e){res(null);}});}
@@ -384,7 +393,8 @@ function updSave(){
 async function initStore(){
   IDB=await idbOpen();
   const raw=await idbGet('main');
-  if(raw){try{const o=JSON.parse(raw);if(o&&Array.isArray(o.lines)&&(o.meta&&o.meta.saved||'')>(DB.meta.saved||'')){o.meta=o.meta||{};DB=o;if(LS)try{LS.setItem(KEY,raw);}catch(e){}render();}}catch(e){}}
+  try{const pv=await idbGet('ver');if(pv!==APP_VER){if(raw)await idbSet('seg_'+(pv||'antiga'),raw);await idbSet('ver',APP_VER);}}catch(e){}
+  if(raw){try{const o=JSON.parse(raw);if(o&&Array.isArray(o.lines)&&((o.meta&&o.meta.saved||'')>(DB.meta.saved||'')||(!DB.lines.length&&o.lines.length))){o.meta=o.meta||{};DB=o;if(LS)try{LS.setItem(KEY,raw);}catch(e){}render();}}catch(e){}}
   else if(DB.lines.length||DB.meta.saved)idbSet('main',JSON.stringify(DB));
   const fh=await idbGet('fh');if(fh){FH=fh;try{fileOK=(await FH.queryPermission({mode:'readwrite'}))==='granted';}catch(e){fileOK=false;}}
   const dr=await idbGet('form');if(dr&&!st.form.desc&&!st.form.val){try{Object.assign(st.form,JSON.parse(dr));if(st.view==='lanc')render();}catch(e){}}
@@ -470,7 +480,7 @@ function renderLanc(){
     tb+=`<tr class="vg" id="vg-${esc(v)}"><td colspan="3"><span class="lbl">${esc(nice(pacOf(v)))} ›</span> <b>${esc(nice(v))}</b> <small>(${g.n})</small></td>${g.m.map(x=>`<td>${x?fmt(x):'–'}</td>`).join('')}<td class="tot">${fmt(g.t)}</td><td></td></tr>`;
     if(realOf(u)){const RL=realOf(u),Rm=realM(u,r=>r[1]===v);const lr=RL.last;tb+=`<tr class="vr"><td colspan="3">↳ Realizado ${RL.year||''} (16.03.01)</td>${Rm.map((x,k)=>k>lr?'<td class="fut">–</td>':`<td class="${x>g.m[k]+0.5?'over':x<g.m[k]-0.5?'under':''}" title="Orçado ${brl(g.m[k],2)}">${x?fmt(x):'0'}</td>`).join('')}<td class="tot">${fmt(sum(Rm.slice(0,lr+1)))}</td><td></td></tr>`;}
     L.filter(l=>l.v===v).sort((a,b)=>a.desc.localeCompare(b.desc,'pt-BR')).forEach(l=>{const m=lm(l);
-      tb+=`<tr class="al${st.flash===l.id?' flash':''}" data-row="${l.id}"><td><input class="ia" data-id="${l.id}" value="${esc(l.desc)}" aria-label="Atividade/Despesa" maxlength="160"></td><td class="c" title="${esc(contaLbl(l.c))}">${esc(l.c)}</td><td class="c">${l.dep}</td>${m.map((x,k)=>`<td><input class="im" data-id="${l.id}" data-k="${k}" value="${numIn(x)}" inputmode="decimal" placeholder="–" aria-label="${MESES_L[k]} 2027"></td>`).join('')}<td class="tot">${fmt(lt(l))}</td><td class="acts"><button class="ib" data-act="del" data-id="${l.id}" title="Excluir este gasto">🗑</button></td></tr>`;});
+      tb+=`<tr class="al${st.flash===l.id?' flash':''}" data-row="${l.id}"><td><input class="ia" data-id="${l.id}" value="${esc(l.desc)}" aria-label="Atividade/Despesa" maxlength="160"></td><td class="c" title="${esc(contaLbl(l.c))}">${esc(l.c)}</td><td class="c">${l.dep}</td>${m.map((x,k)=>`<td><input class="im" data-id="${l.id}" data-k="${k}" value="${numIn(x)}" inputmode="decimal" placeholder="–" aria-label="${MESES_L[k]} 2027"></td>`).join('')}<td class="tot">${fmt(lt(l))}</td><td class="acts"><button class="ib delb" data-act="del" data-id="${l.id}" title="Excluir este gasto">🗑 Excluir</button></td></tr>`;});
   });
   if(groups.length)tb+=`<tr class="foot"><td colspan="3">Total ${UNOME[u]}</td>${Mt.map(x=>`<td>${fmt(x)}</td>`).join('')}<td class="tot">${fmt(sum(Mt))}</td><td></td></tr>`;
   tb+='</tbody>';
@@ -574,7 +584,7 @@ function renderCons(){
   const tag=l=>st.u==='T'?`<span class="tag ${l.u}">${l.u==='A'?'ALA':'SER'}</span>`:'';
   groups.forEach(g=>{
     const isL=d.k==='l',op=st.open.has(String(g.key));
-    if(isL){const l=g.line;tb+=`<tr class="child" data-act="goline" data-id="${l.id}" title="Abrir em Lançamentos de gastos"><td style="padding-left:9px">${tag(l)}<b>${esc(l.desc)}</b><div class="lm"><span>${esc(nice(pacOf(l.v)))} › <b>${esc(nice(l.v))}</b> · ${esc(contaLbl(l.c))} · Depto ${l.dep}${l.resp?' · '+esc(l.resp):''}</span></div></td>`;}
+    if(isL){const l=g.line;tb+=`<tr class="child" data-act="goline" data-id="${l.id}" title="Abrir em Lançamentos de gastos"><td style="padding-left:9px"><button class="ib" style="float:right" data-act="del" data-id="${l.id}" title="Excluir este gasto">🗑</button>${tag(l)}<b>${esc(l.desc)}</b><div class="lm"><span>${esc(nice(pacOf(l.v)))} › <b>${esc(nice(l.v))}</b> · ${esc(contaLbl(l.c))} · Depto ${l.dep}${l.resp?' · '+esc(l.resp):''}</span></div></td>`;}
     else tb+=`<tr class="grp${op?' open':''}" data-g="${esc(g.key)}"><td><span class="caret">▸</span>${esc(g.label)} <small style="color:var(--text-3);font-weight:500">(${g.items.length})</small></td>`;
     tb+=g.m.map(x=>`<td class="${x?'':'zero'}">${x?fmt(x):'–'}</td>`).join('')+`<td class="tot">${fmt(g.t)}</td><td>${T?(g.t/T*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}):'0,0'}%<span class="bar" style="width:${Math.round(g.t/maxG*50)}px"></span></td></tr>`;
     if(op&&!isL)g.items.slice().sort((a,b)=>lt(b)-lt(a)).forEach(l=>{tb+=`<tr class="child" data-act="goline" data-id="${l.id}" title="Abrir em Lançamentos de gastos"><td>${tag(l)}${esc(l.desc)}</td>${lm(l).map(x=>`<td class="${x?'':'zero'}">${x?fmt(x):'–'}</td>`).join('')}<td class="tot">${fmt(lt(l))}</td><td>${T?(lt(l)/T*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}):'0,0'}%</td></tr>`;});
@@ -735,7 +745,7 @@ function openExport(){
    <div class="ewarn"><div style="background:${T?'var(--accent-soft)':'var(--warn-bg)'};color:var(--text);border-color:${T?'var(--accent)':'var(--warn-line)'}">${T?`<b>Códigos do financeiro:</b> modelo “${esc(T.file)}” carregado em ${new Date(T.em).toLocaleDateString('pt-BR')}.`:`<b>Códigos do financeiro:</b> nenhum modelo da sua área carregado. Uso os códigos confirmados no modelo de exemplo (ex.: 208, 501, 504, 702, 705, 706) e infiro os demais pela ordem das tabelas (ex.: 4 Manutenção, 401 Conservação de edifícios). Para garantir, use <b>Importar</b> com o modelo que o OBZ gera para o armazém.`}
    ${bad.size?`<br><br><b>Pode ser recusado na importação do OBZ:</b><br>${[...bad.entries()].map(([k,n])=>`• ${esc(k)} (${n} gasto${n>1?'s':''})`).join('<br>')}`:(ls.length?'<br><br>✓ Todos os gastos usam códigos confirmados.':'')}</div></div>
    ${T?`<button class="btn ghost sm" data-act="finclear" style="align-self:flex-start">Esquecer o modelo carregado</button>`:''}
-   <details><summary class="hint" style="cursor:pointer">Apagar dados deste navegador</summary><div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">Exporte o arquivo de trabalho antes. Não dá para desfazer.</span><button class="btn danger sm" data-act="wipe">Apagar todos os gastos</button></div></details>
+   <details><summary class="hint" style="cursor:pointer">Apagar dados deste navegador</summary><div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">Exporte o arquivo de trabalho antes. Logo depois de apagar aparece “Desfazer”.</span><button class="btn danger sm" data-act="wipe">Apagar todos os gastos</button></div></details>
   </div>`;
   showModal();
 }
@@ -1070,13 +1080,20 @@ function importFiles(files){
 
 /* ================= modal, toast, eventos ================= */
 function showModal(){$('#modal').hidden=false;document.body.style.overflow='hidden';}
+function askDelete(id){const l=DB.lines.find(x=>x.id===id);if(!l)return;
+  $('#mbox').className='mbox narrow confirm';
+  $('#mbox').innerHTML=`<div class="mhead"><div><div class="mt">Excluir gasto?</div><div class="ms">Tem certeza que deseja excluir este gasto do orçamento 2027?</div></div><button class="x" data-act="mclose" aria-label="Fechar">×</button></div>
+  <div class="mbody"><div class="delbox"><b>${esc(l.desc)}</b><span>${UNOME[l.u]} · ${esc(nice(pacOf(l.v)))} › ${esc(nice(l.v))} · conta ${esc(l.c)} · Depto ${l.dep}</span><span>Total 2027: <b>${brl(lt(l),2)}</b> (${lm(l).filter(x=>x>0).length} mês(es) com valor)</span></div></div>
+  <div class="mfoot"><span class="grow"></span><button class="btn" data-act="mclose" id="delNo">Cancelar</button><button class="btn danger solid" data-act="delok" data-id="${l.id}">Sim, excluir</button></div>`;
+  showModal();setTimeout(()=>{const b=$('#delNo');if(b)b.focus();},30);}
 function closeModal(){$('#modal').hidden=true;document.body.style.overflow='';}
 let toastT=null,UNDO=null;
 function toast(msg,undo){const t=$('#toast');t.innerHTML=esc(msg)+(undo?' <button data-act="undo">Desfazer</button>':'');t.hidden=false;UNDO=undo||null;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true;UNDO=null;},undo?7000:3200);}
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;
   if(a==='none'){}
-  else if(a==='del'){const i=DB.lines.findIndex(x=>x.id===id);if(i<0)return;const [l]=DB.lines.splice(i,1);persist();render();toast(`Gasto “${l.desc}” excluído`,()=>{DB.lines.splice(Math.min(i,DB.lines.length),0,l);persist();render();});}
+  else if(a==='del'){e.stopPropagation();askDelete(id);}
+  else if(a==='delok'){const i=DB.lines.findIndex(x=>x.id===id);if(i<0){closeModal();return;}const [l]=DB.lines.splice(i,1);persist();closeModal();render();toast(`Gasto “${l.desc}” excluído`,()=>{DB.lines.splice(Math.min(i,DB.lines.length),0,l);persist();render();});}
   else if(a==='lancar'){lancar();}
   else if(a==='tile'){const v=el.dataset.v;st.form.pac=pacOf(v);st.form.vbz=v;st.form.c='';render();const d=$('#fDesc');if(d){d.focus();d.scrollIntoView({block:'center'});}}
   else if(a==='goline'){const l=DB.lines.find(x=>x.id===id);if(!l)return;st.view='lanc';st.u=l.u;st.flash=l.id;st.scrollFlash=true;st.form.pac=pacOf(l.v);st.form.vbz=l.v;st.form.c=l.c;st.form.dep=+l.dep;render();}
