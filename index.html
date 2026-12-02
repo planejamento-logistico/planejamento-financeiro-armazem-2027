@@ -357,10 +357,7 @@ let LS=null;try{localStorage.setItem('__pfa','1');localStorage.removeItem('__pfa
 const blank=()=>({app:'pfa2027',version:1,lines:[],meta:{resp:'',saved:null}});
 function load(){try{const s=LS&&LS.getItem(KEY);if(s){const o=JSON.parse(s);if(o&&Array.isArray(o.lines)){o.meta=o.meta||{};return o;}}}catch(e){}return blank();}
 try{LS&&['pfa2027_v1','pfa2027_v1_ui'].forEach(k=>LS.removeItem(k));}catch(e){}
-/* proteção dos dados entre versões: a chave de armazenamento nunca muda; a cada versão nova, guarda uma cópia antes de tudo */
-const APP_VER='2026-12-02.3';
 let DB=load();
-try{if(LS){const pv=LS.getItem(KEY+'_ver');if(pv!==APP_VER){const cur=LS.getItem(KEY);if(cur&&JSON.parse(cur).lines.length)LS.setItem(KEY+'_seg_'+(pv||'antiga'),cur);LS.setItem(KEY+'_ver',APP_VER);}}}catch(e){}
 /* ---------- salvamento: localStorage + IndexedDB + arquivo de backup (opcional) ---------- */
 const IDBN='pfa2027_db';let IDB=null,FH=null,fileOK=false,lastErr=null,saveT=null;
 function idbOpen(){return new Promise(res=>{try{const r=indexedDB.open(IDBN,1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);}catch(e){res(null);}});}
@@ -393,8 +390,7 @@ function updSave(){
 async function initStore(){
   IDB=await idbOpen();
   const raw=await idbGet('main');
-  try{const pv=await idbGet('ver');if(pv!==APP_VER){if(raw)await idbSet('seg_'+(pv||'antiga'),raw);await idbSet('ver',APP_VER);}}catch(e){}
-  if(raw){try{const o=JSON.parse(raw);if(o&&Array.isArray(o.lines)&&((o.meta&&o.meta.saved||'')>(DB.meta.saved||'')||(!DB.lines.length&&o.lines.length))){o.meta=o.meta||{};DB=o;if(LS)try{LS.setItem(KEY,raw);}catch(e){}render();}}catch(e){}}
+  if(raw){try{const o=JSON.parse(raw);if(o&&Array.isArray(o.lines)&&(o.meta&&o.meta.saved||'')>(DB.meta.saved||'')){o.meta=o.meta||{};DB=o;if(LS)try{LS.setItem(KEY,raw);}catch(e){}render();}}catch(e){}}
   else if(DB.lines.length||DB.meta.saved)idbSet('main',JSON.stringify(DB));
   const fh=await idbGet('fh');if(fh){FH=fh;try{fileOK=(await FH.queryPermission({mode:'readwrite'}))==='granted';}catch(e){fileOK=false;}}
   const dr=await idbGet('form');if(dr&&!st.form.desc&&!st.form.val){try{Object.assign(st.form,JSON.parse(dr));if(st.view==='lanc')render();}catch(e){}}
@@ -745,7 +741,7 @@ function openExport(){
    <div class="ewarn"><div style="background:${T?'var(--accent-soft)':'var(--warn-bg)'};color:var(--text);border-color:${T?'var(--accent)':'var(--warn-line)'}">${T?`<b>Códigos do financeiro:</b> modelo “${esc(T.file)}” carregado em ${new Date(T.em).toLocaleDateString('pt-BR')}.`:`<b>Códigos do financeiro:</b> nenhum modelo da sua área carregado. Uso os códigos confirmados no modelo de exemplo (ex.: 208, 501, 504, 702, 705, 706) e infiro os demais pela ordem das tabelas (ex.: 4 Manutenção, 401 Conservação de edifícios). Para garantir, use <b>Importar</b> com o modelo que o OBZ gera para o armazém.`}
    ${bad.size?`<br><br><b>Pode ser recusado na importação do OBZ:</b><br>${[...bad.entries()].map(([k,n])=>`• ${esc(k)} (${n} gasto${n>1?'s':''})`).join('<br>')}`:(ls.length?'<br><br>✓ Todos os gastos usam códigos confirmados.':'')}</div></div>
    ${T?`<button class="btn ghost sm" data-act="finclear" style="align-self:flex-start">Esquecer o modelo carregado</button>`:''}
-   <details><summary class="hint" style="cursor:pointer">Apagar dados deste navegador</summary><div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">Exporte o arquivo de trabalho antes. Logo depois de apagar aparece “Desfazer”.</span><button class="btn danger sm" data-act="wipe">Apagar todos os gastos</button></div></details>
+   <details><summary class="hint" style="cursor:pointer">Apagar dados deste navegador</summary><div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">Exporte o arquivo de trabalho antes. Não dá para desfazer.</span><button class="btn danger sm" data-act="wipe">Apagar todos os gastos</button></div></details>
   </div>`;
   showModal();
 }
