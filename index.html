@@ -47,6 +47,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .btn:hover{border-color:var(--text-3)}
 .btn.primary{background:var(--accent);color:var(--surface);border-color:var(--accent)}
 .btn.imp{background:#1e8449;color:#fff;border-color:#1e8449}
+.btn.real{background:#b9770e;color:#fff;border-color:#b9770e}
+.btn.real:hover{background:#9a630b}
+.btn.real:disabled{opacity:.5;cursor:not-allowed}
 .btn.imp:hover{background:#176a3a}
 .btn.danger{color:var(--bad);border-color:var(--bad);background:transparent}
 .btn.sm{padding:5px 9px;font-size:12.5px}
@@ -207,6 +210,11 @@ tr.child:hover td{background:var(--accent-soft)}
 #acTbl tr.vg td{background:var(--accent-soft);font-weight:600;border-top:1px solid var(--line)}
 #acTbl tr.vg td:first-child{background:var(--accent-soft)}
 #acTbl tr.vg .lbl{font-size:11px;letter-spacing:.3px}
+#acTbl tr.vr td{background:#fdf6ec;font-size:11.5px;color:var(--text-2)}
+#acTbl tr.vr td:first-child{background:#fdf6ec;color:#9a630b;font-weight:600}
+#rTbl tr.vg td{background:var(--surface-2)}
+#rTbl td.c{text-align:center;color:var(--text-2);font-size:11.5px;white-space:nowrap}
+#rTbl th:first-child,#rTbl td:first-child{min-width:200px}
 #acTbl input.ia{border:1px solid transparent;background:transparent;padding:5px 6px;font-weight:500}
 #acTbl th:first-child,#acTbl td:first-child{min-width:220px}
 #acTbl{font-size:12px}
@@ -272,6 +280,8 @@ footer{margin-top:16px;color:var(--text-3);font-size:11.5px}
         <label class="resp">Responsável <input id="inResp" placeholder="Seu nome" autocomplete="name"></label>
         <button class="btn primary" data-act="export">⬇ Exportar / Excel</button>
         <button class="btn imp" data-act="import" title="Ler uma planilha Excel (modelo do financeiro ou planilha do armazém) e alocar os gastos nas VBZs; também aceita o arquivo de trabalho .json">⬆ Importar Excel</button>
+        <button class="btn real" data-act="importreal" title="Ler o relatório da rotina 16.03.01 e mostrar o realizado mês a mês ao lado do orçado">⬆ Importar 16.03.01</button>
+        <input type="file" id="fileReal" accept=".xlsx" hidden>
         <input type="file" id="fileIn" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
       </div>
       <span id="saveInfo" class="saveinfo"></span>
@@ -449,7 +459,7 @@ function renderLanc(){
   const shown=Object.values(VB).filter(x=>vbzOk(x.v,201)||byV.has(x.v));
   const totU=r2(sum(L.map(lt)));const nV=[...byV.values()].filter(g=>g.t>0).length;
   const tiles=PACS.map(p=>{const vs=shown.filter(x=>x.p===p);if(!vs.length)return '';const tp=r2(sum(vs.map(x=>byV.get(x.v)?.t||0)));
-    return `<div class="pg"><div class="pgh"><span>${esc(nice(p))}</span><b>${tp?fmt(tp):'–'}</b></div><div class="tiles">${vs.map(x=>{const g=byV.get(x.v);const t=g?r2(g.t):0;return `<button class="tile${t?' has':''}${x.v===F.vbz?' sel':''}" data-act="tile" data-v="${esc(x.v)}" title="Lançar nesta VBZ"><span>${esc(nice(x.v))}</span><b>${t?brl(t):'R$ 0'}</b>${g?`<small>${g.n} gasto${g.n===1?'':'s'}</small>`:''}</button>`;}).join('')}</div></div>`;}).join('');
+    return `<div class="pg"><div class="pgh"><span>${esc(nice(p))}</span><b>${tp?fmt(tp):'–'}</b></div><div class="tiles">${vs.map(x=>{const g=byV.get(x.v);const t=g?r2(g.t):0;return `<button class="tile${t?' has':''}${x.v===F.vbz?' sel':''}" data-act="tile" data-v="${esc(x.v)}" title="Lançar nesta VBZ"><span>${esc(nice(x.v))}</span><b>${t?brl(t):'R$ 0'}</b>${g?`<small>${g.n} gasto${g.n===1?'':'s'}</small>`:''}${realOf(u)&&g?`<small style="color:#9a630b">realizado ${brlK(sum(realM(u,r=>r[1]===x.v)))}</small>`:''}</button>`;}).join('')}</div></div>`;}).join('');
   const vlist=`<div class="card"><div class="sechead"><div><h3>VBZs · ${UNOME[u]}</h3><span class="hint" style="margin:0">Cadastro De-Para do Depto 201 (Armazém). O valor de cada VBZ aparece assim que os gastos forem lançados. Clique numa VBZ para lançar nela.</span></div><div class="tright"><span>${nV} VBZ${nV===1?'':'s'} com valor</span><b>${brl(totU)}</b></div></div><div class="vgrid">${tiles}</div></div>`;
   /* acompanhamento */
   const groups=[...byV.keys()].sort((a,b)=>nice(pacOf(a)).localeCompare(nice(pacOf(b)),'pt-BR')||nice(a).localeCompare(nice(b),'pt-BR'));
@@ -458,6 +468,7 @@ function renderLanc(){
   const Mt=Array(12).fill(0);
   groups.forEach(v=>{const g=byV.get(v);g.m.forEach((x,k)=>Mt[k]+=x);
     tb+=`<tr class="vg" id="vg-${esc(v)}"><td colspan="3"><span class="lbl">${esc(nice(pacOf(v)))} ›</span> <b>${esc(nice(v))}</b> <small>(${g.n})</small></td>${g.m.map(x=>`<td>${x?fmt(x):'–'}</td>`).join('')}<td class="tot">${fmt(g.t)}</td><td></td></tr>`;
+    if(realOf(u)){const RL=realOf(u),Rm=realM(u,r=>r[1]===v);const lr=RL.last;tb+=`<tr class="vr"><td colspan="3">↳ Realizado ${RL.year||''} (16.03.01)</td>${Rm.map((x,k)=>k>lr?'<td class="fut">–</td>':`<td class="${x>g.m[k]+0.5?'over':x<g.m[k]-0.5?'under':''}" title="Orçado ${brl(g.m[k],2)}">${x?fmt(x):'0'}</td>`).join('')}<td class="tot">${fmt(sum(Rm.slice(0,lr+1)))}</td><td></td></tr>`;}
     L.filter(l=>l.v===v).sort((a,b)=>a.desc.localeCompare(b.desc,'pt-BR')).forEach(l=>{const m=lm(l);
       tb+=`<tr class="al${st.flash===l.id?' flash':''}" data-row="${l.id}"><td><input class="ia" data-id="${l.id}" value="${esc(l.desc)}" aria-label="Atividade/Despesa" maxlength="160"></td><td class="c" title="${esc(contaLbl(l.c))}">${esc(l.c)}</td><td class="c">${l.dep}</td>${m.map((x,k)=>`<td><input class="im" data-id="${l.id}" data-k="${k}" value="${numIn(x)}" inputmode="decimal" placeholder="–" aria-label="${MESES_L[k]} 2027"></td>`).join('')}<td class="tot">${fmt(lt(l))}</td><td class="acts"><button class="ib" data-act="del" data-id="${l.id}" title="Excluir este gasto">🗑</button></td></tr>`;});
   });
@@ -551,6 +562,7 @@ function renderCons(){
    <div class="card kpi"><div class="l">Maior mês</div><div class="v">${T?brl(m[mx]):'–'}</div><div class="s">${T?MESES_L[mx]+' · '+(m[mx]/T*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% do ano':''}</div></div>
    <div class="card kpi"><div class="l">Gastos lançados</div><div class="v">${list.length}</div><div class="s">em ${new Set(list.map(l=>l.u+l.v)).size} VBZ(s) · lançados na plataforma</div></div></div>`;
   h+=`<div class="card chartcard" id="cCard" style="margin-top:14px"><div class="chead"><h2>Planejado 2027 por mês · ${st.u==='T'?'Revalle Agreste':UNOME[st.u]}</h2><div class="legend">${st.u==='T'?'<span><i class="dot" style="background:var(--ala)"></i>Alagoinhas</span><span><i class="dot" style="background:var(--ser)"></i>Serrinha</span>':''}</div></div><svg class="chart" id="cChart" viewBox="0 0 1000 240" preserveAspectRatio="none"></svg><div class="tip" id="cTip"></div></div>`;
+  h+=consReal(list);
   // tabela agrupada
   const d=DIMS.find(x=>x.k===st.tab)||DIMS[1];
   const map=new Map();list.forEach(l=>{const key=d.key(l);if(!map.has(key))map.set(key,{key,label:d.k==='l'?l.desc:d.lab(key),line:d.k==='l'?l:null,items:[],m:Array(12).fill(0)});const g=map.get(key);g.items.push(l);lm(l).forEach((x,k)=>g.m[k]+=x);});
@@ -570,7 +582,7 @@ function renderCons(){
   tb+=`<tr class="foot"><td>Total ${st.u==='T'?'Revalle Agreste':UNOME[st.u]}</td>${m.map(x=>`<td>${fmt(x)}</td>`).join('')}<td class="tot">${fmt(T)}</td><td>100%</td></tr></tbody>`;
   h+=`<div class="card" style="margin-top:14px"><div class="tabs" id="cTabs">${DIMS.map(x=>`<button data-t="${x.k}" class="${x.k===d.k?'on':''}">${x.n}<small>${new Set(list.map(x.key)).size}</small></button>`).join('')}</div><div class="tbar"><span>${groups.length} ${d.k==='l'?'gastos':'grupos'} em ${d.n} · valores em R$</span><span>${d.k==='l'?'Cada linha é um gasto lançado · clique para abrir em Lançamentos de gastos':`<button class="btn sm" data-act="openall">${st.open.size?'Fechar todos':'Abrir todos os grupos'}</button> Clique no grupo para ver os gastos`}</span></div><div class="tablewrap"><table id="cTbl">${tb}</table></div></div>`;
   h+=alertsHtml(list);
-  $('#app').innerHTML=h;bindCons();drawCons(list);
+  $('#app').innerHTML=h;bindCons();drawCons(list);drawReal2(list);
 }
 function bindCons(){
   document.querySelectorAll('#app select[data-fk]').forEach(s=>s.onchange=()=>{st.f[s.dataset.fk]=s.value;st.open.clear();render();});
@@ -732,7 +744,7 @@ function sortLines(ls){return ls.slice().sort((a,b)=>a.u.localeCompare(b.u)||(+a
 const stamp=()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0');};
 const fileTag=()=>{const u=$('#xU')?$('#xU').value:'T';return u==='T'?'Agreste':UNOME[u];};
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);}
-function exportJson(){const o={app:'pfa2027',version:1,exportado:new Date().toISOString(),resp:DB.meta.resp||'',lines:DB.lines};const who=(DB.meta.resp||'').trim().replace(/[^\wÀ-ú]+/g,'_');dl(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}),`Orcamento2027_Armazem_trabalho${who?'_'+who:''}_${stamp()}.json`);toast('Arquivo de trabalho exportado');}
+function exportJson(){const o={app:'pfa2027',version:1,exportado:new Date().toISOString(),resp:DB.meta.resp||'',lines:DB.lines,real:DB.real||null};const who=(DB.meta.resp||'').trim().replace(/[^\wÀ-ú]+/g,'_');dl(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}),`Orcamento2027_Armazem_trabalho${who?'_'+who:''}_${stamp()}.json`);toast('Arquivo de trabalho exportado');}
 function exportCsv(){const ls=sortLines(exportScope());if(!ls.length){toast('Nenhum gasto no filtro escolhido');return;}
   const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';const nb=v=>(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false});
   const out=[['Revenda','Pacote','VBZ','Conta','Atividade/Despesa','Departamento',...MESES_L,'Total ano','Responsável'].map(q).join(';')];
@@ -906,6 +918,110 @@ function doImport(){
   persist();closeModal();IMP=null;render();
   toast(ok.length?`Importação concluída: ${add} gasto(s) novos, ${upd} atualizados`:'Códigos do modelo do financeiro guardados');
 }
+/* ================= REALIZADO (16.03.01) ================= */
+const MESES_UP=MESES_U.map(m=>norm(m));
+const realOf=u=>(DB.real&&DB.real[u])||null;
+const realUnits=u=>unitsOf(u).filter(x=>realOf(x));
+function realScope(u){ /* VBZs/contas/deptos considerados no sistema para a unidade */
+  const L=DB.lines.filter(l=>l.u===u&&lt(l)>0);const V=new Map();
+  L.forEach(l=>{if(!V.has(l.v))V.set(l.v,new Set());V.get(l.v).add(+l.dep);});
+  return V;
+}
+function realM(u,filt){ /* soma mensal do realizado das unidades, com filtro opcional por linha */
+  const m=Array(12).fill(0);realUnits(u).forEach(x=>realOf(x).lines.forEach(r=>{if(!filt||filt(r,x))m[r[0]]+=r[5];}));return m;}
+function realLast(u){const us=realUnits(u);return us.length?Math.min(...us.map(x=>realOf(x).last)):-1;}
+function realYear(u){const us=realUnits(u);return us.length?realOf(us[0]).year:null;}
+let RIMP=null;
+async function importReal(file){
+  let sh;try{sh=await readXlsx(file);}catch(e){toast('Não consegui ler o arquivo: '+(e.message||e));return;}
+  let rows=null,name=null;for(const n of Object.keys(sh)){const rs=sh[n]||[];const hi=rs.findIndex(r=>r&&r.some(x=>norm(x)==='vlr. debito')&&r.some(x=>norm(x)==='depto'));if(hi>=0){rows=rs.slice(hi);name=n;break;}}
+  if(!rows){toast('Este arquivo não parece ser a 16.03.01 (faltam as colunas Depto, Vlr. Debito e Vlr. Credito).');return;}
+  const H=rows[0].map(x=>norm(x));const ix=k=>H.indexOf(k);
+  const cM=ix('mes'),cC=ix('conta'),cD=ix('depto'),cDt=ix('dt lcto'),cH=ix('historico'),cDb=ix('vlr. debito'),cCr=ix('vlr. credito');
+  const items=[];let hA=0,hS=0;const yrs={};
+  rows.slice(1).forEach(r=>{if(!r||r[cD]==null||r[cC]==null)return;
+    const code=String(r[cC]).match(/\d{6}/);if(!code)return;const c=code[0];
+    let v=r[2]&&VB[String(r[2]).trim()]?String(r[2]).trim():(CONTA[c]?CONTA[c].v:null);if(!v)return;
+    let k=MESES_UP.indexOf(norm(r[cM]));let y=null;
+    if(typeof r[cDt]==='number'){const d=new Date(Date.UTC(1899,11,30)+Math.round(r[cDt])*864e5);y=d.getUTCFullYear();if(k<0)k=d.getUTCMonth();}
+    if(k<0)return;if(y)yrs[y]=(yrs[y]||0)+1;
+    const val=r2((+r[cDb]||0)-(+r[cCr]||0));if(!val)return;
+    const h=' '+norm(r[cH]);if(h.includes('alagoinhas'))hA++;if(h.includes('serrinha'))hS++;
+    items.push([k,v,c,+r[cD],String(r[cH]??'').replace(/\s+/g,' ').trim(),val]);});
+  const year=+Object.entries(yrs).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;
+  const sug=st.u!=='T'?st.u:(hA>=hS?'A':'S');
+  RIMP={file:file.name,items,year,u:sug,hint:{A:hA,S:hS},scope:'lanc'};drawReal();showModal();
+}
+function realFilter(u,scope){
+  const V=realScope(u);
+  return it=>{if(it[1]&&(EXCL_REAL_PAC.includes(pacOf(it[1]))||it[1]==='Pró_labore'))return false;
+    if(scope==='arm')return it[3]===201&&(ARMV.has(it[1])||V.has(it[1]));
+    return it[3]===201&&V.has(it[1])&&!!CONTA[it[2]]&&CONTA[it[2]].v===it[1];};
+}
+const EXCL_REAL_PAC=['Gente'];
+function drawReal(){
+  const R=RIMP,u=R.u,f=realFilter(u,R.scope);const inc=R.items.filter(f),exc=R.items.filter(x=>!f(x));
+  const ti=sum(inc.map(x=>x[5])),te=sum(exc.map(x=>x[5]));const last=inc.length?Math.max(...inc.map(x=>x[0])):-1;
+  const byV=new Map();inc.forEach(x=>{byV.set(x[1],(byV.get(x[1])||0)+x[5]);});
+  const nLanc=realScope(u).size;
+  $('#mbox').className='mbox narrow';
+  $('#mbox').innerHTML=`<div class="mhead"><div><div class="mt">Importar realizado · 16.03.01</div><div class="ms">${esc(R.file)} · ${R.items.length} lançamentos lidos${R.year?' · ano '+R.year:''}</div></div><button class="x" data-act="mclose">×</button></div>
+  <div class="mbody">
+   ${R.year&&R.year!==2027?`<div class="ewarn"><div>As datas deste relatório são de <b>${R.year}</b>. O realizado vai aparecer ao lado do orçado 2027 com o rótulo “Realizado ${R.year}”, mês a mês.</div></div>`:''}
+   <div class="exgrid"><div class="f"><label for="rU">Unidade deste relatório (a 16.03.01 não traz a unidade)</label><select id="rU"><option value="A"${u==='A'?' selected':''}>Alagoinhas${R.hint.A>R.hint.S?' (sugerida pelos históricos)':''}</option><option value="S"${u==='S'?' selected':''}>Serrinha${R.hint.S>R.hint.A?' (sugerida pelos históricos)':''}</option></select></div>
+   <div class="f"><label for="rS">O que entra no realizado</label><select id="rS"><option value="lanc"${R.scope==='lanc'?' selected':''}>Só as VBZs com orçamento lançado · Depto 201 (${nLanc} VBZ${nLanc===1?'':'s'})</option><option value="arm"${R.scope==='arm'?' selected':''}>VBZs do armazém (Depto 201) + as lançadas</option></select></div></div>
+   <div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="card kpi"><div class="l">Entra no realizado</div><div class="v">${brl(ti)}</div><div class="s">${inc.length} lançamentos${last>=0?' · até '+MESES_L[last]:''}</div></div><div class="card kpi"><div class="l">Fica fora</div><div class="v">${brl(te)}</div><div class="s">${exc.length} de outras contas, VBZs ou deptos</div></div><div class="card kpi"><div class="l">VBZs com realizado</div><div class="v">${byV.size}</div><div class="s">${UNOME[u]}</div></div></div>
+   ${!nLanc&&R.scope==='lanc'?`<div class="ewarn"><div>${UNOME[u]} ainda não tem orçamento lançado, então nada entra neste filtro. Lance os gastos primeiro ou escolha “VBZs do armazém”.</div></div>`:''}
+   ${byV.size?`<table class="lt ic"><thead><tr><th>VBZ</th><th class="n">Realizado</th></tr></thead><tbody>${[...byV.entries()].sort((a,b)=>b[1]-a[1]).map(([v,t])=>`<tr><td>${esc(nice(pacOf(v)))} › <b>${esc(nice(v))}</b></td><td class="n">${brl(t)}</td></tr>`).join('')}</tbody></table>`:''}
+   <div class="hint" style="margin:0">Importar de novo a 16.03.01 da mesma unidade substitui o realizado anterior dela (use sempre o relatório acumulado do ano). Só entra o centro de custo do armazém (Depto 201), onde a contabilidade lança também dedetização, coleta e papel; outros departamentos (Administrativo, Vendas, Entrega, Puxada) ficam fora. Gente (folha) e Pró-labore nunca entram.</div>
+  </div>
+  <div class="mfoot"><span class="grow"></span><button class="btn" data-act="mclose">Cancelar</button><button class="btn real" data-act="doreal"${inc.length?'':' disabled'}>Gravar realizado de ${UNOME[u]}</button></div>`;
+  $('#rU').onchange=e=>{RIMP.u=e.target.value;drawReal();};$('#rS').onchange=e=>{RIMP.scope=e.target.value;drawReal();};
+}
+function doReal(){
+  const R=RIMP,u=R.u,f=realFilter(u,R.scope);const inc=R.items.filter(f);if(!inc.length)return;
+  DB.real=DB.real||{};DB.real[u]={file:R.file,year:R.year,em:new Date().toISOString(),scope:R.scope,last:Math.max(...inc.map(x=>x[0])),lines:inc};
+  persist();closeModal();RIMP=null;render();toast(`Realizado de ${UNOME[u]} gravado: ${brl(sum(inc.map(x=>x[5])))} até ${MESES_L[DB.real[u].last]}`);
+}
+/* bloco orçado × realizado para o Consolidado */
+function consReal(list){
+  const us=realUnits(st.u);if(!us.length)return `<div class="card" style="margin-top:14px;padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>Realizado</b><span class="hint" style="margin:0">Nenhuma 16.03.01 importada para ${st.u==='T'?'as unidades':UNOME[st.u]}. Use o botão “Importar 16.03.01” no topo para ver o realizado mês a mês ao lado do orçado.</span></div>`;
+  const last=realLast(st.u),yr=realYear(st.u);const f=st.f;
+  const ok=(r,u)=>(!f.vbz||r[1]===f.vbz)&&(!f.pac||pacOf(r[1])===f.pac)&&(!f.c||r[2]===f.c)&&(!f.dep||String(r[3])===f.dep);
+  const L=list.filter(l=>us.includes(l.u));
+  const vs=new Set(L.map(l=>l.v));us.forEach(u=>realOf(u).lines.forEach(r=>{if(ok(r,u))vs.add(r[1]);}));
+  const rows=[...vs].map(v=>{const O=mSum(L.filter(l=>l.v===v));const R=realM(st.u,(r,u)=>r[1]===v&&ok(r,u));const oa=sum(O.slice(0,last+1)),ra=sum(R.slice(0,last+1));return {v,O,R,oa,ra,d:ra-oa,ano:sum(O)};}).sort((a,b)=>b.d-a.d);
+  const TO=Array(12).fill(0),TR=Array(12).fill(0);rows.forEach(r=>r.O.forEach((x,k)=>{TO[k]+=x;TR[k]+=r.R[k];}));
+  const oa=sum(TO.slice(0,last+1)),ra=sum(TR.slice(0,last+1));const lbl=`Realizado ${yr||''}`.trim();
+  const cell=(o,r,k)=>k>last?'<td class="fut">–</td>':`<td class="${r>o+0.5?'over':r<o-0.5?'under':''}" title="${MESES_L[k]} · Orçado ${brl(o,2)} · ${lbl} ${brl(r,2)}">${r?fmt(r):'0'}</td>`;
+  let tb=`<thead><tr><th>VBZ</th><th class="c">Linha</th>${MESES.map(m=>`<th>${m}</th>`).join('')}<th class="tot">Até ${MESES[last]}</th><th>Δ</th><th>% exec.</th><th>Orçado ano</th></tr></thead><tbody>`;
+  rows.forEach(r=>{tb+=`<tr class="vg"><td rowspan="2"><b>${esc(nice(r.v))}</b><div class="lm">${esc(nice(pacOf(r.v)))}</div></td><td class="c">Orçado</td>${r.O.map(x=>`<td>${x?fmt(x):'–'}</td>`).join('')}<td class="tot">${fmt(r.oa)}</td><td rowspan="2" class="${r.d>0.5?'over':r.d<-0.5?'under':''}">${r.d>0.5?'▲ ':r.d<-0.5?'▼ ':''}${sgn(r.d)}</td><td rowspan="2">${r.oa?Math.round(r.ra/r.oa*100)+'%':'–'}</td><td rowspan="2">${fmt(r.ano)}</td></tr><tr><td class="c">${esc(lbl)}</td>${r.R.map((x,k)=>cell(r.O[k],x,k)).join('')}<td class="tot">${fmt(r.ra)}</td></tr>`;});
+  tb+=`<tr class="foot"><td>Total</td><td class="c">Orçado</td>${TO.map(x=>`<td>${fmt(x)}</td>`).join('')}<td class="tot">${fmt(oa)}</td><td rowspan="2" class="${ra>oa?'over':'under'}">${sgn(ra-oa)}</td><td rowspan="2">${oa?Math.round(ra/oa*100)+'%':'–'}</td><td rowspan="2">${fmt(sum(TO))}</td></tr><tr class="foot"><td></td><td class="c">${esc(lbl)}</td>${TR.map((x,k)=>k>last?'<td>–</td>':`<td class="${x>TO[k]+0.5?'over':''}">${fmt(x)}</td>`).join('')}<td class="tot">${fmt(ra)}</td></tr></tbody>`;
+  const src=us.map(u=>`${UNOME[u]}: ${esc(realOf(u).file)} (até ${MESES[realOf(u).last]})`).join(' · ');
+  return `<div class="kpis" style="margin-top:14px">
+   <div class="card kpi"><div class="l">Orçado até ${MESES_L[last]}</div><div class="v">${brl(oa)}</div><div class="s">Orçado no ano: ${brl(sum(TO))}</div></div>
+   <div class="card kpi"><div class="l">${esc(lbl)} até ${MESES_L[last]}</div><div class="v">${brl(ra)}</div><div class="s">${oa?Math.round(ra/oa*100)+'% do orçado no período':'sem orçado no período'}</div></div>
+   <div class="card kpi"><div class="l">Diferença no período</div><div class="v ${ra>oa?'over':'under'}">${ra>oa?'▲ ':'▼ '}${brl(Math.abs(ra-oa))}</div><div class="s">${ra>oa?'acima do orçado':'abaixo do orçado'}</div></div>
+   <div class="card kpi"><div class="l">Saldo do ano</div><div class="v ${sum(TO)-ra<0?'over':''}">${sum(TO)-ra<0?'−':''}${brl(Math.abs(sum(TO)-ra))}</div><div class="s">Orçado no ano − realizado até ${MESES[last]}</div></div></div>
+  <div class="card chartcard" id="rCard" style="margin-top:14px"><div class="chead"><h2>Orçado × ${esc(lbl)} por mês</h2><div class="legend"><span><i class="dot" style="background:#9dc8f7"></i>Orçado</span><span><i class="dot" style="background:#1b64be"></i>${esc(lbl)}</span></div></div><svg class="chart" id="rChart" viewBox="0 0 1000 240" preserveAspectRatio="none"></svg><div class="tip" id="rTip"></div></div>
+  <div class="card" style="margin-top:14px"><div class="tbar"><span><b>Orçado × ${esc(lbl)} por VBZ, mês a mês</b> · vermelho = realizado acima do orçado no mês</span><span>${src}</span></div><div class="tablewrap"><table id="rTbl">${tb}</table></div></div>`;
+}
+function drawReal2(list){
+  const svg=$('#rChart');if(!svg)return;const us=realUnits(st.u);const last=realLast(st.u);const f=st.f;
+  const ok=r=>(!f.vbz||r[1]===f.vbz)&&(!f.pac||pacOf(r[1])===f.pac)&&(!f.c||r[2]===f.c)&&(!f.dep||String(r[3])===f.dep);
+  const O=mSum(list.filter(l=>us.includes(l.u))),R=realM(st.u,r=>ok(r));
+  const maxV=Math.max(...O,...R,1),step=niceStep(maxV/4),top=Math.ceil(maxV/step)*step;
+  const W=1000,H=240,L=64,Rm=8,Tp=12,B=26,pw=W-L-Rm,ph=H-Tp-B,bw=pw/12,bar=Math.min(24,bw*.3);const y=v=>Tp+ph-(v/top)*ph;let g='';
+  for(let v=0;v<=top+1e-6;v+=step)g+=`<line x1="${L}" x2="${W-Rm}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line-2)" vector-effect="non-scaling-stroke"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" fill="var(--text-3)" font-size="11">${v>=1000?(v/1000).toLocaleString('pt-BR')+' mil':v}</text>`;
+  MESES.forEach((m,k)=>{const cx=L+bw*k+bw/2;g+=barPath(cx-bar-1,y(O[k]),bar,y(0)-y(O[k]),4,'#9dc8f7');if(k<=last)g+=barPath(cx+1,y(R[k]),bar,y(0)-y(R[k]),4,'#1b64be');
+    g+=`<text x="${cx}" y="${H-8}" text-anchor="middle" fill="var(--text-3)" font-size="11">${m}</text><rect x="${L+bw*k}" y="${Tp}" width="${bw}" height="${ph}" fill="transparent" data-k="${k}" class="hit"/>`;});
+  g+=`<line x1="${L}" x2="${W-Rm}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`;svg.innerHTML=g;
+  const tip=$('#rTip'),card=$('#rCard');const lbl='Realizado '+(realYear(st.u)||'');
+  svg.querySelectorAll('.hit').forEach(hh=>{hh.addEventListener('mousemove',e=>{const k=+hh.dataset.k;let s=`<b>${MESES_L[k]}</b><div class="r"><span><i class="dot" style="background:#9dc8f7"></i> Orçado</span><span>${brl(O[k],2)}</span></div>`;
+    s+=k<=last?`<div class="r"><span><i class="dot" style="background:#1b64be"></i> ${lbl}</span><span>${brl(R[k],2)}</span></div><div class="r" style="font-weight:700;margin-top:4px"><span>Δ</span><span class="${R[k]>O[k]?'over':'under'}">${sgn(R[k]-O[k])}</span></div>`:`<div class="r"><span>${lbl}</span><span>sem dado</span></div>`;
+    tip.innerHTML=s;tip.style.display='block';const rc=card.getBoundingClientRect();let lx=e.clientX-rc.left+14;if(lx+220>rc.width)lx=e.clientX-rc.left-230;tip.style.left=lx+'px';tip.style.top=(e.clientY-rc.top-10)+'px';});hh.addEventListener('mouseleave',()=>tip.style.display='none');});
+}
+
 function importAny(files){[...files].forEach(f=>{if(/\.xlsx$/i.test(f.name))importXlsx(f);else importFiles([f]);});}
 
 /* ---- exportação no modelo do financeiro ---- */
@@ -947,6 +1063,7 @@ function exportXlsx(){
 function importFiles(files){
   let add=0,upd=0,keep=0,bad=0,done=0;const total=files.length;if(!total)return;
   [...files].forEach(f=>{const rd=new FileReader();rd.onload=()=>{try{const o=JSON.parse(rd.result);if(!o||o.app!=='pfa2027'||!Array.isArray(o.lines))throw 0;
+      if(o.real)Object.entries(o.real).forEach(([u,r])=>{if(r&&(!DB.real||!DB.real[u]||(r.em||'')>(DB.real[u].em||''))){DB.real=DB.real||{};DB.real[u]=r;}});
       o.lines.forEach(n=>{if(!n||!n.id||!n.v||!Array.isArray(n.val))return;const i=DB.lines.findIndex(l=>l.id===n.id);if(i<0){DB.lines.push(n);add++;}else if((n.atualizado||'')>(DB.lines[i].atualizado||'')){DB.lines[i]=n;upd++;}else keep++;});}catch(e){bad++;}
     if(++done===total){persist();render();toast(`Importação: ${add} novos, ${upd} atualizados, ${keep} já estavam iguais ou mais novos${bad?`, ${bad} arquivo(s) inválido(s)`:''}`);}};rd.readAsText(f);});
 }
@@ -969,6 +1086,8 @@ document.addEventListener('click',e=>{
   else if(a==='import'){$('#fileIn').click();}
   else if(a==='xxlsx'){exportXlsx();}
   else if(a==='doimp'){doImport();}
+  else if(a==='importreal'){$('#fileReal').click();}
+  else if(a==='doreal'){doReal();}
   else if(a==='bkpick'){e.preventDefault();pickBackup();}
   else if(a==='bkre'){e.preventDefault();reconnectBackup();}
   else if(a==='finclear'){delete DB.meta.fin;persist();openExport();toast('Modelo do financeiro esquecido');}
@@ -983,6 +1102,7 @@ document.addEventListener('click',e=>{
 });
 $('#modal').addEventListener('mousedown',e=>{if(e.target.id==='modal')closeModal();});
 document.addEventListener('keydown',e=>{if(!$('#modal').hidden&&e.key==='Escape')closeModal();});
+$('#fileReal').onchange=e=>{const f=e.target.files[0];if(f)importReal(f);e.target.value='';};
 $('#fileIn').onchange=e=>{importAny(e.target.files);e.target.value='';};
 $('#inResp').addEventListener('change',e=>{DB.meta.resp=e.target.value.trim();persist();});
 document.querySelectorAll('#viewSeg button').forEach(b=>b.onclick=()=>{st.view=b.dataset.v;st.open.clear();render();});
